@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>DailyMart POS</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f4f4f9;
+    }
+    header {
+      background: #2c3e50;
+      color: white;
+      padding: 15px;
+      text-align: center;
+    }
+    .container {
+      width: 90%;
+      margin: 20px auto;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+    }
+    .card {
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    h2 {
+      margin-top: 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    table, th, td {
+      border: 1px solid #ddd;
+    }
+    th, td {
+      padding: 8px;
+      text-align: center;
+    }
+    .btn {
+      padding: 6px 12px;
+      margin: 2px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .btn-add { background: #27ae60; color: white; }
+    .btn-del { background: #c0392b; color: white; }
+    .btn-edit { background: #2980b9; color: white; }
+    .btn-checkout { background: #f39c12; color: white; width: 100%; margin-top: 10px; }
+    input, select {
+      padding: 6px;
+      margin: 5px;
+      width: calc(100% - 20px);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DailyMart POS System</h1>
+  </header>
+
+  <div class="container">
+    <!-- Product Management -->
+    <div class="card">
+      <h2>Products</h2>
+      <form id="productForm">
+        <input type="hidden" id="productId">
+        <input type="text" id="productName" placeholder="Product Name" required>
+        <input type="number" id="productPrice" placeholder="Price" required>
+        <button type="submit" class="btn btn-add">Save Product</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Name</th><th>Price</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="productTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Cart Section -->
+    <div class="card">
+      <h2>Cart</h2>
+      <select id="cartProduct"></select>
+      <input type="number" id="cartQty" placeholder="Quantity" min="1">
+      <button onclick="addToCart()" class="btn btn-add">Add to Cart</button>
+      <table>
+        <thead>
+          <tr><th>Product</th><th>Qty</th><th>Price</th><th>Subtotal</th><th></th></tr>
+        </thead>
+        <tbody id="cartTable"></tbody>
+      </table>
+      <p>Subtotal: $<span id="subtotal">0.00</span></p>
+      <p>Tax (10%): $<span id="tax">0.00</span></p>
+      <h3>Total: $<span id="total">0.00</span></h3>
+      <button onclick="checkout()" class="btn btn-checkout">Checkout</button>
+    </div>
+  </div>
+
+  <script>
+    let products = JSON.parse(localStorage.getItem('products')) || [];
+    let cart = [];
+
+    function renderProducts() {
+      let productTable = document.getElementById('productTable');
+      let cartProduct = document.getElementById('cartProduct');
+      productTable.innerHTML = '';
+      cartProduct.innerHTML = '';
+
+      products.forEach((p, i) => {
+        productTable.innerHTML += `<tr>
+          <td>${i+1}</td>
+          <td>${p.name}</td>
+          <td>$${p.price.toFixed(2)}</td>
+          <td>
+            <button onclick="editProduct(${i})" class="btn btn-edit">Edit</button>
+            <button onclick="deleteProduct(${i})" class="btn btn-del">Delete</button>
+          </td>
+        </tr>`;
+        cartProduct.innerHTML += `<option value="${i}">${p.name} - $${p.price.toFixed(2)}</option>`;
+      });
+    }
+
+    document.getElementById('productForm').addEventListener('submit', e => {
+      e.preventDefault();
+      let id = document.getElementById('productId').value;
+      let name = document.getElementById('productName').value;
+      let price = parseFloat(document.getElementById('productPrice').value);
+      if(id) {
+        products[id].name = name;
+        products[id].price = price;
+      } else {
+        products.push({name, price});
+      }
+      localStorage.setItem('products', JSON.stringify(products));
+      e.target.reset();
+      document.getElementById('productId').value = '';
+      renderProducts();
+    });
+
+    function editProduct(i) {
+      document.getElementById('productId').value = i;
+      document.getElementById('productName').value = products[i].name;
+      document.getElementById('productPrice').value = products[i].price;
+    }
+
+    function deleteProduct(i) {
+      products.splice(i, 1);
+      localStorage.setItem('products', JSON.stringify(products));
+      renderProducts();
+    }
+
+    function addToCart() {
+      let index = document.getElementById('cartProduct').value;
+      let qty = parseInt(document.getElementById('cartQty').value);
+      if(!qty || qty <= 0) return alert('Enter valid quantity');
+      let product = products[index];
+      let existing = cart.find(c => c.name === product.name);
+      if(existing) existing.qty += qty; else cart.push({name: product.name, price: product.price, qty});
+      renderCart();
+    }
+
+    function renderCart() {
+      let cartTable = document.getElementById('cartTable');
+      let subtotal = 0;
+      cartTable.innerHTML = '';
+      cart.forEach((c, i) => {
+        let lineTotal = c.qty * c.price;
+        subtotal += lineTotal;
+        cartTable.innerHTML += `<tr>
+          <td>${c.name}</td>
+          <td>${c.qty}</td>
+          <td>$${c.price.toFixed(2)}</td>
+          <td>$${lineTotal.toFixed(2)}</td>
+          <td><button onclick="removeCart(${i})" class="btn btn-del">X</button></td>
+        </tr>`;
+      });
+      let tax = subtotal * 0.1;
+      let total = subtotal + tax;
+      document.getElementById('subtotal').innerText = subtotal.toFixed(2);
+      document.getElementById('tax').innerText = tax.toFixed(2);
+      document.getElementById('total').innerText = total.toFixed(2);
+    }
+
+    function removeCart(i) {
+      cart.splice(i, 1);
+      renderCart();
+    }
+
+    function checkout() {
+      if(cart.length === 0) return alert('Cart is empty');
+      alert('Checkout successful! Total: $' + document.getElementById('total').innerText);
+      cart = [];
+      renderCart();
+    }
+
+    renderProducts();
+  </script>
+</body>
+</html>
